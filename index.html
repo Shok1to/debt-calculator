@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Debt Payoff Calculator — Avalanche vs Snowball</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a1628;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    color: #f0f0f0;
+    padding: 24px 16px 60px;
+  }
+  .wrap { max-width: 700px; margin: 0 auto; }
+  h1 {
+    font-size: 22px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .subtitle {
+    font-size: 14px;
+    color: #9ca3af;
+    margin-bottom: 28px;
+  }
+  .card {
+    background: #111f38;
+    border: 1px solid #1e3354;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .row-header, .debt-row {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr 0.8fr 1fr auto;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .row-header span {
+    font-size: 12px;
+    color: #9ca3af;
+  }
+  input[type="text"], input[type="number"] {
+    background: #0a1628;
+    border: 1px solid #1e3354;
+    border-radius: 6px;
+    color: #f0f0f0;
+    padding: 8px 10px;
+    font-size: 13px;
+    width: 100%;
+  }
+  input:focus { outline: none; border-color: #2dd4bf; }
+  button {
+    background: transparent;
+    border: 1px solid #1e3354;
+    border-radius: 6px;
+    color: #f0f0f0;
+    cursor: pointer;
+    font-size: 14px;
+    padding: 10px;
+  }
+  button:hover { background: #1e3354; }
+  .remove-btn {
+    width: 36px; height: 36px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #f87171;
+  }
+  .add-debt-btn { width: 100%; margin-top: 4px; }
+  .extra-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 4px;
+  }
+  .extra-row label { font-size: 14px; color: #9ca3af; white-space: nowrap; }
+  .extra-row input { width: 120px; }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .stat-card {
+    background: #111f38;
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .stat-card.avalanche { border-left: 3px solid #2dd4bf; }
+  .stat-card.snowball { border-left: 3px solid #fb923c; }
+  .stat-label { font-size: 13px; color: #9ca3af; margin-bottom: 4px; }
+  .stat-value { font-size: 26px; font-weight: 600; }
+  .stat-sub { font-size: 13px; color: #9ca3af; margin-top: 4px; }
+  .chart-wrap { position: relative; height: 240px; margin-bottom: 20px; }
+  .order-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .order-col p.title { font-size: 13px; color: #9ca3af; margin-bottom: 8px; }
+  .order-item { font-size: 13px; margin-bottom: 4px; }
+  .order-item .sub { color: #9ca3af; }
+  .status { font-size: 12px; color: #6b7280; margin-bottom: 16px; }
+  footer {
+    text-align: center;
+    margin-top: 40px;
+    padding-top: 28px;
+    border-top: 1px solid #1e3354;
+  }
+  footer .disclaimer {
+    font-size: 13px;
+    color: #6b7280;
+    margin-bottom: 20px;
+  }
+  footer .brand {
+    display: block;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    background: linear-gradient(90deg, #818cf8, #6366f1);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-bottom: 6px;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  footer .brand:hover {
+    opacity: 0.8;
+  }
+  footer .copyright {
+    font-size: 12px;
+    color: #6b7280;
+  }
+  .maple {
+    display: inline-block;
+    font-style: normal;
+    font-size: 1em;
+    filter: hue-rotate(330deg) saturate(200%) brightness(0.85);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Debt payoff calculator</h1>
+  <p class="subtitle">Compare the Avalanche and Snowball methods side by side</p>
+
+  <div class="card">
+    <div class="status" id="status">Loading your saved data…</div>
+    <div class="row-header">
+      <span>Name</span><span>Balance</span><span>Rate %</span><span>Min payment</span><span></span>
+    </div>
+    <div id="debt-list"></div>
+    <button class="add-debt-btn" id="add-debt" type="button">+ Add debt</button>
+    <div class="extra-row">
+      <label for="extra">Extra monthly payment</label>
+      <input type="number" id="extra" value="200" min="0" step="10" />
+    </div>
+  </div>
+
+  <div class="stats-grid">
+    <div class="stat-card avalanche">
+      <div class="stat-label">Avalanche payoff</div>
+      <div class="stat-value" id="avalanche-time">—</div>
+      <div class="stat-sub" id="avalanche-interest">—</div>
+    </div>
+    <div class="stat-card snowball">
+      <div class="stat-label">Snowball payoff</div>
+      <div class="stat-value" id="snowball-time">—</div>
+      <div class="stat-sub" id="snowball-interest">—</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="chart-wrap"><canvas id="chart"></canvas></div>
+    <div class="order-grid" id="order-section"></div>
+  </div>
+
+  <footer>
+    <p class="disclaimer">Not financial advice · For educational purposes only <span class="maple">🍁</span></p>
+    <div style="margin-bottom:6px; display:flex; align-items:center; justify-content:center; gap:6px;">
+      <a class="brand" style="margin-bottom:0;" href="https://www.youtube.com/@BacktotheFinancialFuture" target="_blank" rel="noopener noreferrer">BACK TO THE FINANCIAL FUTURE</a><span style="font-size:17px; line-height:1;">🍁</span>
+    </div>
+    <p class="copyright">© 2026 Back to the Financial Future. All rights reserved.</p>
+  </footer>
+</div>
+
+<script>
+let debts = [
+  { name: "Credit card", balance: 12000, rate: 22, min: 240 },
+  { name: "Car loan", balance: 8000, rate: 6, min: 180 },
+  { name: "Student loan", balance: 5000, rate: 5, min: 120 },
+  { name: "Personal loan", balance: 2000, rate: 12, min: 60 }
+];
+let extraPaymentVal = 200;
+
+function fmtMoney(n) {
+  return new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 }).format(Math.round(n));
+}
+
+function loadData() {
+  const statusEl = document.getElementById('status');
+  try {
+    const saved = localStorage.getItem('debt-calculator-state');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed.debts && parsed.debts.length) debts = parsed.debts;
+      if (typeof parsed.extra === 'number') extraPaymentVal = parsed.extra;
+    }
+    statusEl.textContent = 'Your numbers are saved automatically on this device.';
+  } catch (e) {
+    statusEl.textContent = 'Starting fresh.';
+  }
+  document.getElementById('extra').value = extraPaymentVal;
+  renderDebts();
+  compute();
+}
+
+function saveData() {
+  try {
+    localStorage.setItem('debt-calculator-state', JSON.stringify({ debts: debts, extra: extraPaymentVal }));
+    document.getElementById('status').textContent = 'Saved.';
+  } catch (e) {
+    document.getElementById('status').textContent = 'Could not save on this device.';
+  }
+}
+
+let saveTimeout;
+function scheduleSave() {
+  clearTimeout(saveTimeout);
+  document.getElementById('status').textContent = 'Saving…';
+  saveTimeout = setTimeout(saveData, 500);
+}
+
+function renderDebts() {
+  const list = document.getElementById('debt-list');
+  list.innerHTML = '';
+  debts.forEach((d, i) => {
+    const row = document.createElement('div');
+    row.className = 'debt-row';
+    row.innerHTML =
+      '<input type="text" value="' + d.name + '" data-i="' + i + '" data-f="name" />' +
+      '<input type="number" value="' + d.balance + '" data-i="' + i + '" data-f="balance" min="0" step="50" />' +
+      '<input type="number" value="' + d.rate + '" data-i="' + i + '" data-f="rate" min="0" step="0.1" />' +
+      '<input type="number" value="' + d.min + '" data-i="' + i + '" data-f="min" min="0" step="5" />' +
+      '<button type="button" data-i="' + i + '" class="remove-btn" aria-label="Remove debt">✕</button>';
+    list.appendChild(row);
+  });
+  list.querySelectorAll('input').forEach(inp => {
+    inp.addEventListener('input', e => {
+      const i = +e.target.dataset.i, f = e.target.dataset.f;
+      debts[i][f] = f === 'name' ? e.target.value : +e.target.value;
+      compute();
+      scheduleSave();
+    });
+  });
+  list.querySelectorAll('.remove-btn').forEach(btn => {
+    btn.addEventListener('click', e => {
+      const i = +e.currentTarget.dataset.i;
+      debts.splice(i, 1);
+      renderDebts();
+      compute();
+      scheduleSave();
+    });
+  });
+}
+
+function simulate(order, extraPayment) {
+  let working = order.map(d => ({ ...d }));
+  let months = 0;
+  let totalInterest = 0;
+  const balanceHistory = [working.reduce((s, d) => s + d.balance, 0)];
+
+  while (working.some(d => d.balance > 0.01) && months < 600) {
+    months++;
+    working.forEach(d => {
+      if (d.balance <= 0) return;
+      const interest = d.balance * (d.rate / 100 / 12);
+      totalInterest += interest;
+      d.balance += interest;
+    });
+    for (let d of working) {
+      if (d.balance <= 0) continue;
+      const pay = Math.min(d.min, d.balance);
+      d.balance -= pay;
+    }
+    let pool = extraPayment + working.filter(d => d.balance <= 0).reduce((s, d) => s + d.min, 0);
+    for (let d of working) {
+      if (d.balance <= 0) continue;
+      const pay = Math.min(pool, d.balance);
+      d.balance -= pay;
+      pool -= pay;
+      if (pool <= 0) break;
+    }
+    balanceHistory.push(Math.max(0, working.reduce((s, d) => s + Math.max(0, d.balance), 0)));
+  }
+  return { months, totalInterest, balanceHistory };
+}
+
+let chart;
+function compute() {
+  if (debts.length === 0) {
+    document.getElementById('avalanche-time').textContent = '—';
+    document.getElementById('snowball-time').textContent = '—';
+    document.getElementById('avalanche-interest').textContent = 'Add a debt to begin';
+    document.getElementById('snowball-interest').textContent = '';
+    document.getElementById('order-section').innerHTML = '';
+    if (chart) chart.destroy();
+    return;
+  }
+  const extra = +document.getElementById('extra').value || 0;
+  extraPaymentVal = extra;
+  const avalancheOrder = [...debts].sort((a, b) => b.rate - a.rate);
+  const snowballOrder = [...debts].sort((a, b) => a.balance - b.balance);
+
+  const av = simulate(avalancheOrder, extra);
+  const sn = simulate(snowballOrder, extra);
+
+  document.getElementById('avalanche-time').textContent = av.months + ' mo';
+  document.getElementById('avalanche-interest').textContent = fmtMoney(av.totalInterest) + ' interest';
+  document.getElementById('snowball-time').textContent = sn.months + ' mo';
+  document.getElementById('snowball-interest').textContent = fmtMoney(sn.totalInterest) + ' interest';
+
+  const orderSection = document.getElementById('order-section');
+  orderSection.innerHTML =
+    '<div class="order-col"><p class="title">Avalanche order</p>' +
+    avalancheOrder.map((d, i) => '<p class="order-item">' + (i + 1) + '. ' + d.name + ' <span class="sub">(' + d.rate + '%)</span></p>').join('') +
+    '</div><div class="order-col"><p class="title">Snowball order</p>' +
+    snowballOrder.map((d, i) => '<p class="order-item">' + (i + 1) + '. ' + d.name + ' <span class="sub">(' + fmtMoney(d.balance) + ')</span></p>').join('') +
+    '</div>';
+
+  const maxLen = Math.max(av.balanceHistory.length, sn.balanceHistory.length);
+  const labels = Array.from({ length: maxLen }, (_, i) => i);
+  const avData = Array.from({ length: maxLen }, (_, i) => av.balanceHistory[i] !== undefined ? av.balanceHistory[i] : 0);
+  const snData = Array.from({ length: maxLen }, (_, i) => sn.balanceHistory[i] !== undefined ? sn.balanceHistory[i] : 0);
+
+  const ctx = document.getElementById('chart').getContext('2d');
+  if (chart) chart.destroy();
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [
+        { label: 'Avalanche', data: avData, borderColor: '#2dd4bf', backgroundColor: 'transparent', borderWidth: 2, pointRadius: 0, tension: 0.1 },
+        { label: 'Snowball', data: snData, borderColor: '#fb923c', backgroundColor: 'transparent', borderWidth: 2, borderDash: [6, 4], pointRadius: 0, tension: 0.1 }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: true, labels: { boxWidth: 12, font: { size: 12 }, color: '#f0f0f0' } }
+      },
+      scales: {
+        x: {
+          title: { display: true, text: 'Months', font: { size: 12 }, color: '#9ca3af' },
+          ticks: { maxTicksLimit: 8, color: '#9ca3af' },
+          grid: { color: '#1e3354' }
+        },
+        y: {
+          title: { display: true, text: 'Balance ($)', font: { size: 12 }, color: '#9ca3af' },
+          ticks: { callback: v => '$' + (v / 1000).toFixed(0) + 'k', color: '#9ca3af' },
+          grid: { color: '#1e3354' }
+        }
+      }
+    }
+  });
+}
+
+document.getElementById('add-debt').addEventListener('click', () => {
+  debts.push({ name: 'New debt', balance: 1000, rate: 10, min: 50 });
+  renderDebts();
+  compute();
+  scheduleSave();
+});
+document.getElementById('extra').addEventListener('input', () => {
+  compute();
+  scheduleSave();
+});
+
+loadData();
+</script>
+</body>
+</html>
